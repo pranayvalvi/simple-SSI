@@ -1,5 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ethers } from 'ethers';
+import { parseBlockchainError } from '../utils/errorHandler';
+import { formatAddress, formatDate } from '../utils/helpers';
+import { retrieveCredentialFromIPFS, isIPFSConfigured } from '../utils/ipfsService';
+import { validateVerifiableCredential, isCredentialExpired } from '../utils/verifiableCredentials';
+import { createDID } from '../utils/didResolver';
 
 function Verify({ contract, account }) {
   const [credentialHash, setCredentialHash] = useState('');
@@ -7,43 +12,81 @@ function Verify({ contract, account }) {
   const [loading, setLoading] = useState(false);
   const [credentialData, setCredentialData] = useState('');
   const [schemaInfo, setSchemaInfo] = useState(null);
+  
+  // W3C VC support
+  const [fullCredentialData, setFullCredentialData] = useState(null);
+  const [w3cValidation, setW3cValidation] = useState(null);
 
-  const verifyCredential = async () => {
-    if (!contract || !credentialHash) return;
+  // Auto-fill credential hash from URL parameter
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hashParam = params.get('hash');
+    if (hashParam) {
+      setCredentialHash(hashParam);
+      // Auto-verify if hash is in URL
+      if (contract && hashParam.startsWith('0x')) {
+        setTimeout(() => verifyCredentialFromHash(hashParam), 500);
+      }
+    }
+  }, [contract]);
+
+  const verifyCredentialFromHash = async (hash) => {
+    const hashToVerify = hash || credentialHash;
+    if (!contract || !hashToVerify) return;
     
     setLoading(true);
     try {
-      // Call verifyCredential which emits event and checks validity
-      const tx = await contract.verifyCredential(credentialHash);
-      const receipt = await tx.wait();
+      // Call NEW view function - completely FREE!
+      const result = await contract.verifyCredential(hashToVerify);
       
       // Get full credential details
-      const cred = await contract.getCredential(credentialHash);
+      const cred = await contract.getCredential(hashToVerify);
       
       // Get schema information
       let schema = null;
       if (cred.exists) {
-        schema = await contract.getSchema(cred.schemaHash);
+        try {
+          schema = await contract.getSchema(cred.schemaHash);
+        } catch (err) {
+          console.error('Error loading schema:', err);
+        }
       }
       
       // Check if expired
       const isExpired = cred.expiresAt > 0 && Date.now() / 1000 > Number(cred.expiresAt);
-      const isValid = cred.exists && !cred.isRevoked && !isExpired;
       
       setVerificationResult({
-        isValid,
-        issuer: cred.issuer,
-        holder: cred.holder,
-        issuedAt: cred.issuedAt > 0 ? new Date(Number(cred.issuedAt) * 1000).toLocaleString() : 'N/A',
-        expiresAt: cred.expiresAt > 0 ? new Date(Number(cred.expiresAt) * 1000).toLocaleString() : 'Never',
-        isRevoked: cred.isRevoked,
+        isValid: result.isValid,
+        issuer: result.issuer,
+        holder: result.holder,
+        issuedAt: result.issuedAt > 0 ? new Date(Number(result.issuedAt) * 1000).toLocaleString() : 'N/A',
+        expiresAt: result.expiresAt > 0 ? new Date(Number(result.expiresAt) * 1000).toLocaleString() : 'Never',
+        isRevoked: result.isRevoked,
         revokedAt: cred.revokedAt > 0 ? new Date(Number(cred.revokedAt) * 1000).toLocaleString() : 'N/A',
         isExpired,
         exists: cred.exists,
-        hash: credentialHash
+        hash: hashToVerify,
+        ipfsCID: cred.ipfsCID || '' // Get IPFS CID if available
       });
       
       setSchemaInfo(schema);
+      
+      // Try to load full credential from IPFS if available
+      if (cred.ipfsCID && cred.ipfsCID !== '' && isIPFSConfigured()) {
+        try {
+          const fullData = await retrieveCredentialFromIPFS(cred.ipfsCID);
+          setFullCredentialData(fullData);
+          
+          // Validate W3C format if it looks like a VC
+          if (fullData['@context'] && fullData.type) {
+            const validation = validateVerifiableCredential(fullData);
+            setW3cValidation(validation);
+            console.log('W3C VC Validation:', validation);
+          }
+        } catch (err) {
+          console.log('Could not retrieve from IPFS:', err);
+        }
+      }
     } catch (error) {
       setVerificationResult({
         isValid: false,
@@ -54,6 +97,8 @@ function Verify({ contract, account }) {
     }
     setLoading(false);
   };
+
+  const verifyCredential = () => verifyCredentialFromHash();
 
   const generateHashFromData = () => {
     if (credentialData) {
@@ -74,7 +119,7 @@ function Verify({ contract, account }) {
       <div className="verify-header">
         <h1>🔍 Credential Verification</h1>
         <p>Verify the authenticity and status of any credential on the blockchain</p>
-        <p className="sub-info">Anyone can verify credentials - no registration required</p>
+
       </div>
 
       <div className="verify-container">
@@ -171,11 +216,15 @@ function Verify({ contract, account }) {
                     </div>
                     <div className="detail-item">
                       <label>Issuer:</label>
-                      <span className="address">{verificationResult.issuer}</span>
+                      <span className="address" title={verificationResult.issuer}>
+                        {formatAddress(verificationResult.issuer, 10, 8)}
+                      </span>
                     </div>
                     <div className="detail-item">
                       <label>Holder:</label>
-                      <span className="address">{verificationResult.holder}</span>
+                      <span className="address" title={verificationResult.holder}>
+                        {formatAddress(verificationResult.holder, 10, 8)}
+                      </span>
                     </div>
                     <div className="detail-item">
                       <label>Issued At:</label>
@@ -195,6 +244,146 @@ function Verify({ contract, account }) {
                       <label>Credential Hash:</label>
                       <span className="hash">{verificationResult.hash}</span>
                     </div>
+                    
+                    {/* W3C DID Display */}
+                    <div className="detail-item">
+                      <label>Issuer DID:</label>
+                      <span className="did">{createDID(verificationResult.issuer, 'sepolia')}</span>
+                    </div>
+                    <div className="detail-item">
+                      <label>Holder DID:</label>
+                      <span className="did">{createDID(verificationResult.holder, 'sepolia')}</span>
+                    </div>
+
+                    {/* Show IPFS data if available */}
+                    {verificationResult.ipfsCID && verificationResult.ipfsCID !== '' && (
+                      <div className="detail-item">
+                        <label>IPFS Storage:</label>
+                        <a 
+                          href={`https://gateway.pinata.cloud/ipfs/${verificationResult.ipfsCID}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ipfs-link"
+                        >
+                          📦 View on IPFS
+                        </a>
+                      </div>
+                    )}
+
+                    {/* User Credentials Card */}
+                    {fullCredentialData && fullCredentialData.credentialSubject && (
+                      <div className="user-credentials-section">
+                        <h4>📋 User Credentials</h4>
+                        <div className="credentials-card">
+                          <div className="credentials-header">
+                            <div className="credential-icon">
+                              {fullCredentialData.type && fullCredentialData.type.includes('IdentityCredential') ? '🆔' :
+                               fullCredentialData.type && fullCredentialData.type.includes('UniversityDegreeCredential') ? '🎓' :
+                               fullCredentialData.type && fullCredentialData.type.includes('ProfessionalCertificationCredential') ? '📜' :
+                               fullCredentialData.type && fullCredentialData.type.includes('EmploymentCredential') ? '💼' :
+                               fullCredentialData.type && fullCredentialData.type.includes('MedicalLicenseCredential') ? '⚕️' :
+                               fullCredentialData.type && fullCredentialData.type.includes('TrainingCertificateCredential') ? '📖' :
+                               '📋'}
+                            </div>
+                            <h5>
+                              {fullCredentialData.type && fullCredentialData.type.includes('IdentityCredential') ? 'Identity Information' :
+                               fullCredentialData.type && fullCredentialData.type.includes('UniversityDegreeCredential') ? 'Academic Credentials' :
+                               fullCredentialData.type && fullCredentialData.type.includes('ProfessionalCertificationCredential') ? 'Professional Certification' :
+                               fullCredentialData.type && fullCredentialData.type.includes('EmploymentCredential') ? 'Employment Information' :
+                               fullCredentialData.type && fullCredentialData.type.includes('MedicalLicenseCredential') ? 'Medical License' :
+                               fullCredentialData.type && fullCredentialData.type.includes('TrainingCertificateCredential') ? 'Training Certificate' :
+                               'Credential Information'}
+                            </h5>
+                          </div>
+                          <div className="credentials-content">
+                            {Object.entries(fullCredentialData.credentialSubject)
+                              .filter(([key]) => key !== 'id') // Exclude the DID id
+                              .map(([key, value]) => {
+                                // Format field names to be more user-friendly
+                                const formatFieldName = (fieldName) => {
+                                  const fieldNameMap = {
+                                    'fullName': 'Full Name',
+                                    'dateOfBirth': 'Date of Birth',
+                                    'nationality': 'Nationality',
+                                    'idType': 'ID Type',
+                                    'idNumber': 'ID Number',
+                                    'issuingCountry': 'Issuing Country',
+                                    'issueDate': 'Issue Date',
+                                    'expiryDate': 'Expiry Date',
+                                    'studentName': 'Student Name',
+                                    'studentId': 'Student ID',
+                                    'degree': 'Degree',
+                                    'major': 'Major',
+                                    'university': 'University',
+                                    'graduationDate': 'Graduation Date',
+                                    'gpa': 'GPA',
+                                    'honors': 'Honors',
+                                    'holderName': 'Holder Name',
+                                    'certificationType': 'Certification Type',
+                                    'certificationId': 'Certification ID',
+                                    'issuingOrganization': 'Issuing Organization',
+                                    'level': 'Level',
+                                    'employeeName': 'Employee Name',
+                                    'employeeId': 'Employee ID',
+                                    'companyName': 'Company Name',
+                                    'position': 'Position',
+                                    'department': 'Department',
+                                    'startDate': 'Start Date',
+                                    'endDate': 'End Date',
+                                    'employmentType': 'Employment Type',
+                                    'salary': 'Salary',
+                                    'physicianName': 'Physician Name',
+                                    'licenseNumber': 'License Number',
+                                    'licenseType': 'License Type',
+                                    'specialization': 'Specialization',
+                                    'issuingBoard': 'Issuing Board',
+                                    'boardCertified': 'Board Certified',
+                                    'participantName': 'Participant Name',
+                                    'courseName': 'Course Name',
+                                    'courseCode': 'Course Code',
+                                    'trainingProvider': 'Training Provider',
+                                    'completionDate': 'Completion Date',
+                                    'duration': 'Duration',
+                                    'score': 'Score',
+                                    'status': 'Status'
+                                  };
+                                  
+                                  return fieldNameMap[fieldName] || 
+                                         fieldName.replace(/([A-Z])/g, ' $1')
+                                                  .replace(/^./, str => str.toUpperCase());
+                                };
+
+                                return (
+                                  <div key={key} className="credential-field">
+                                    <label className="field-label">
+                                      {formatFieldName(key)}
+                                    </label>
+                                    <span className="field-value">{value}</span>
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        </div>
+                        
+                        {/* W3C Validation Status */}
+                        {w3cValidation && (
+                          <div className={`w3c-validation ${w3cValidation.valid ? 'valid' : 'invalid'}`}>
+                            {w3cValidation.valid ? (
+                              <span>✅ Valid </span>
+                            ) : (
+                              <>
+                                <span>❌ Invalid </span>
+                                <ul>
+                                  {w3cValidation.errors.map((err, i) => (
+                                    <li key={i}>{err}</li>
+                                  ))}
+                                </ul>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>

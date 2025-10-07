@@ -3,11 +3,20 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
+    "@metamask/eth-sig-util": "^8.2.0",
+    "@radix-ui/react-slot": "^1.2.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "did-resolver": "^4.1.0",
     "ethers": "^6.8.0",
+    "ethr-did-resolver": "^11.0.5",
+    "lucide-react": "^0.545.0",
+    "qrcode.react": "^4.2.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^7.9.3",
-    "react-scripts": "5.0.1"
+    "react-scripts": "5.0.1",
+    "tailwind-merge": "^3.3.1"
   },
   "scripts": {
     "start": "react-scripts start",
@@ -32,5 +41,11 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
+  },
+  "devDependencies": {
+    "@types/node": "^24.7.0",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^4.1.14"
   }
 }

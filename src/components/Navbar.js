@@ -8,7 +8,7 @@ function Navbar({ account, connectWallet, userRole, isDIDRegistered, getRoleName
     <nav className="navbar">
       <div className="nav-container">
         <Link to="/" className="nav-logo">
-          🔐 SSI System
+          🔐 BlockID
         </Link>
         
         <div className="nav-menu">

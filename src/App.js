@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ethers } from 'ethers';
-import './App.css';
+import './App.css';  
 
 // Components
 import Navbar from './components/Navbar';
@@ -15,8 +15,9 @@ import ContractInfo from './components/ContractInfo';
 // Contract ABI
 import { contractABI } from './contractABI';
 
-// Contract Configuration - REPLACE WITH YOUR DEPLOYED CONTRACT ADDRESS
-const contractAddress = "X0........."; // UPDATE THIS!
+// Contract Configuration - Uses environment variable
+// Set REACT_APP_CONTRACT_ADDRESS in .env file
+const contractAddress = process.env.REACT_APP_CONTRACT_ADDRESS || "0x0000000000000000000000000000000000000000";
 
 // Role enum to match contract
 const Role = {

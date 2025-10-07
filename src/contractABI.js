@@ -86,6 +86,13 @@ export const contractABI = [
       {"internalType": "uint256", "name": "expiresAt", "type": "uint256"},
       {"internalType": "bool", "name": "isRevoked", "type": "bool"}
     ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [{"internalType": "bytes32", "name": "_credentialHash", "type": "bytes32"}],
+    "name": "logVerification",
+    "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
   },
@@ -100,8 +107,48 @@ export const contractABI = [
       {"internalType": "uint256", "name": "expiresAt", "type": "uint256"},
       {"internalType": "bool", "name": "isRevoked", "type": "bool"},
       {"internalType": "uint256", "name": "revokedAt", "type": "uint256"},
-      {"internalType": "bool", "name": "exists", "type": "bool"}
+      {"internalType": "bool", "name": "exists", "type": "bool"},
+      {"internalType": "string", "name": "ipfsCID", "type": "string"}
     ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {"internalType": "address", "name": "_holder", "type": "address"},
+      {"internalType": "bytes32", "name": "_schemaHash", "type": "bytes32"},
+      {"internalType": "bytes32", "name": "_credentialHash", "type": "bytes32"},
+      {"internalType": "uint256", "name": "_expiresAt", "type": "uint256"},
+      {"internalType": "string", "name": "_ipfsCID", "type": "string"},
+      {"internalType": "bytes", "name": "_signature", "type": "bytes"}
+    ],
+    "name": "issueCredentialWithIPFS",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [{"internalType": "string", "name": "_ipfsCID", "type": "string"}],
+    "name": "getCredentialByIPFS",
+    "outputs": [{"internalType": "bytes32", "name": "", "type": "bytes32"}],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [{"internalType": "address", "name": "_issuer", "type": "address"}],
+    "name": "getIssuerStats",
+    "outputs": [
+      {"internalType": "uint256", "name": "totalIssued", "type": "uint256"},
+      {"internalType": "uint256", "name": "totalRevoked", "type": "uint256"},
+      {"internalType": "uint256", "name": "activeCredentials", "type": "uint256"}
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [{"internalType": "address", "name": "_issuer", "type": "address"}],
+    "name": "getActiveRate",
+    "outputs": [{"internalType": "uint256", "name": "percentage", "type": "uint256"}],
     "stateMutability": "view",
     "type": "function"
   },

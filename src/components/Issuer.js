@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { ethers } from 'ethers';
+import TemplateBuilder from './TemplateBuilder';
+import { parseBlockchainError, validateInput } from '../utils/errorHandler';
+import { storeCredentialOnIPFS, isIPFSConfigured } from '../utils/ipfsService';
+import { createCredentialFromTemplate, getCredentialHash } from '../utils/verifiableCredentials';
+import { createDID } from '../utils/didResolver';
 
 function Issuer({ contract, account }) {
   const [activeTab, setActiveTab] = useState('register');
@@ -22,12 +27,24 @@ function Issuer({ contract, account }) {
   const [credentialData, setCredentialData] = useState('');
   const [expiryDays, setExpiryDays] = useState('0');
   const [issuedCredentials, setIssuedCredentials] = useState([]);
+  
+  // Template mode
+  const [useTemplates, setUseTemplates] = useState(true);
+  
+  // IPFS support
+  const [useIPFS, setUseIPFS] = useState(isIPFSConfigured());
+  const [ipfsStatus, setIpfsStatus] = useState('');
+  
+  // W3C VC format
+  const [useW3CFormat, setUseW3CFormat] = useState(true);
+  const [generatedVC, setGeneratedVC] = useState(null);
 
   useEffect(() => {
     if (contract && account) {
       checkDIDStatus();
       loadIssuerData();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contract, account]);
 
   const showMessage = (msg, isError = false) => {
@@ -99,7 +116,7 @@ function Issuer({ contract, account }) {
       setDidDocument('');
       setActiveTab('schema');
     } catch (error) {
-      showMessage('Error: ' + (error.reason || error.message), true);
+      showMessage(parseBlockchainError(error), true);
     }
     setLoading(false);
   };
@@ -123,7 +140,7 @@ function Issuer({ contract, account }) {
       setSchemaName('');
       setSchemaDescription('');
     } catch (error) {
-      showMessage('Error: ' + (error.reason || error.message), true);
+      showMessage(parseBlockchainError(error), true);
     }
     setLoading(false);
   };
@@ -143,8 +160,33 @@ function Issuer({ contract, account }) {
         return;
       }
 
+      let finalCredentialData = credentialData;
+      let verifiableCredential = null;
+
+      // Create W3C Verifiable Credential if enabled
+      if (useW3CFormat && useTemplates) {
+        setMessage({ text: '📄 Creating W3C Verifiable Credential...', isError: false });
+        
+        const credData = JSON.parse(credentialData);
+        const expiryDaysNum = parseInt(expiryDays) || 0;
+        
+        verifiableCredential = createCredentialFromTemplate(
+          selectedSchema,
+          credData,
+          account,
+          holderAddress,
+          expiryDaysNum
+        );
+        
+        setGeneratedVC(verifiableCredential);
+        finalCredentialData = JSON.stringify(verifiableCredential);
+        console.log('📄 W3C VC Created:', verifiableCredential);
+      }
+
       const schemaHash = ethers.id(selectedSchema);
-      const credentialHash = ethers.id(credentialData);
+      const credentialHash = useW3CFormat && verifiableCredential 
+        ? getCredentialHash(verifiableCredential)
+        : ethers.id(finalCredentialData);
       
       // Calculate expiration timestamp
       let expiresAt = 0;
@@ -152,19 +194,70 @@ function Issuer({ contract, account }) {
         expiresAt = Math.floor(Date.now() / 1000) + (parseInt(expiryDays) * 24 * 60 * 60);
       }
       
-      setMessage({ text: 'Issuing credential...', isError: false });
-      const tx = await contract.issueCredential(holderAddress, schemaHash, credentialHash, expiresAt);
+      // Store on IPFS if enabled
+      let ipfsCID = '';
+      if (useIPFS && isIPFSConfigured()) {
+        try {
+          setMessage({ text: '📦 Storing on IPFS (Pinata)...', isError: false });
+          const dataToStore = useW3CFormat && verifiableCredential 
+            ? verifiableCredential 
+            : JSON.parse(finalCredentialData);
+          
+          ipfsCID = await storeCredentialOnIPFS(dataToStore);
+          setIpfsStatus(`✅ Stored on IPFS: ${ipfsCID.substring(0, 20)}...`);
+          console.log('📦 IPFS CID:', ipfsCID);
+          console.log('🔗 Pinata: https://gateway.pinata.cloud/ipfs/' + ipfsCID);
+          console.log('🔗 Public: https://ipfs.io/ipfs/' + ipfsCID);
+          
+          // Store CID mapping locally (workaround for v2 contract)
+          const cidMapping = JSON.parse(localStorage.getItem('ipfs_credentials') || '{}');
+          cidMapping[credentialHash] = ipfsCID;
+          localStorage.setItem('ipfs_credentials', JSON.stringify(cidMapping));
+        } catch (error) {
+          console.error('IPFS storage failed:', error);
+          setIpfsStatus('⚠️ IPFS storage failed, continuing without it');
+        }
+      }
+      
+      setMessage({ text: '⛓️ Issuing credential on blockchain...', isError: false });
+      
+      // Use v3 function if IPFS CID exists
+      let tx;
+      if (ipfsCID && ipfsCID !== '') {
+        console.log('Using issueCredentialWithIPFS (v3 contract)');
+        // v3 contract function requires signature - for now use empty bytes
+        const emptySignature = '0x';
+        tx = await contract.issueCredentialWithIPFS(
+          holderAddress, 
+          schemaHash, 
+          credentialHash, 
+          expiresAt,
+          ipfsCID,
+          emptySignature
+        );
+      } else {
+        console.log('Using standard issueCredential');
+        tx = await contract.issueCredential(holderAddress, schemaHash, credentialHash, expiresAt);
+      }
+      
       await tx.wait();
       
-      showMessage('✅ Credential issued successfully!');
+      const successMsg = '✅ Credential issued!' + 
+        (useW3CFormat ? ' (W3C compliant)' : '') +
+        (ipfsCID ? ' (Stored on IPFS)' : '');
+      
+      showMessage(successMsg);
       setHolderAddress('');
       setCredentialData('');
       setExpiryDays('0');
+      setIpfsStatus('');
+      setGeneratedVC(null);
       
       // Reload issued credentials
       await loadIssuerData();
     } catch (error) {
-      showMessage('Error: ' + (error.reason || error.message), true);
+      showMessage(parseBlockchainError(error), true);
+      setIpfsStatus('');
     }
     setLoading(false);
   };
@@ -183,7 +276,7 @@ function Issuer({ contract, account }) {
       showMessage('✅ Credential revoked successfully!');
       await loadIssuerData();
     } catch (error) {
-      showMessage('Error: ' + (error.reason || error.message), true);
+      showMessage(parseBlockchainError(error), true);
     }
     setLoading(false);
   };
@@ -339,6 +432,78 @@ function Issuer({ contract, account }) {
             <h2>Issue Verifiable Credential</h2>
             <p>Issue a credential to a holder's DID address</p>
             
+            {/* Mode Toggle */}
+            <div className="mode-toggle">
+              <button 
+                className={useTemplates ? 'active' : ''}
+                onClick={() => setUseTemplates(true)}
+              >
+                📋 Use Template (Recommended)
+              </button>
+              <button 
+                className={!useTemplates ? 'active' : ''}
+                onClick={() => setUseTemplates(false)}
+              >
+                ✍️ Manual Entry
+              </button>
+            </div>
+
+            {useTemplates ? (
+              <>
+                <div className="template-info-box">
+                  <h4>🎯 Professional Templates</h4>
+                  <p>Select a template below to create credentials with pre-built forms and validation</p>
+                </div>
+                <TemplateBuilder 
+                  onCredentialGenerated={(data) => {
+                    setCredentialData(data.credentialData);
+                    setSelectedSchema(data.templateName);
+                    setExpiryDays(data.expiryDays.toString());
+                    showMessage(`Template "${data.templateName}" loaded! Add holder address and issue.`);
+                  }}
+                />
+              </>
+            ) : (
+              <>
+                <div className="form-group">
+                  <label>Schema Name *</label>
+                  <input
+                    type="text"
+                    value={selectedSchema}
+                    onChange={(e) => setSelectedSchema(e.target.value)}
+                    placeholder="Must match a registered schema name"
+                  />
+                  <small>Enter the exact schema name you registered</small>
+                </div>
+
+                <div className="form-group">
+                  <label>Credential Data (JSON) *</label>
+                  <textarea
+                    value={credentialData}
+                    onChange={(e) => setCredentialData(e.target.value)}
+                    placeholder='{"name": "John Doe", "degree": "Bachelor of Science", "university": "MIT", "graduationYear": 2024}'
+                    rows="6"
+                  />
+                  {credentialData && (
+                    <div className="hash-preview">
+                      <small>Credential Hash: {ethers.id(credentialData)}</small>
+                    </div>
+                  )}
+                </div>
+
+                <div className="form-group">
+                  <label>Expiry (Days from now, 0 for no expiry)</label>
+                  <input
+                    type="number"
+                    value={expiryDays}
+                    onChange={(e) => setExpiryDays(e.target.value)}
+                    placeholder="0"
+                    min="0"
+                  />
+                </div>
+              </>
+            )}
+
             <div className="form-group">
               <label>Holder Address *</label>
               <input
@@ -347,51 +512,59 @@ function Issuer({ contract, account }) {
                 onChange={(e) => setHolderAddress(e.target.value)}
                 placeholder="0x..."
               />
+              <small>The wallet address of the credential recipient</small>
             </div>
 
-            <div className="form-group">
-              <label>Schema Name *</label>
-              <input
-                type="text"
-                value={selectedSchema}
-                onChange={(e) => setSelectedSchema(e.target.value)}
-                placeholder="Must match a registered schema name"
-              />
-              <small>Enter the exact schema name you registered</small>
-            </div>
+            {/* W3C VC Format Toggle */}
+            {useTemplates && (
+              <div className="form-group">
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={useW3CFormat}
+                    onChange={(e) => setUseW3CFormat(e.target.checked)}
+                  />
+                  <span>📋 Use W3C Verifiable Credential format (standards compliant)</span>
+                </label>
+                <small>Creates credentials following W3C VC Data Model for interoperability</small>
+              </div>
+            )}
 
-            <div className="form-group">
-              <label>Credential Data (JSON) *</label>
-              <textarea
-                value={credentialData}
-                onChange={(e) => setCredentialData(e.target.value)}
-                placeholder='{"name": "John Doe", "degree": "Bachelor of Science", "university": "MIT", "graduationYear": 2024}'
-                rows="6"
-              />
-              {credentialData && (
-                <div className="hash-preview">
-                  <small>Credential Hash: {ethers.id(credentialData)}</small>
-                </div>
-              )}
-            </div>
+            {/* IPFS Toggle */}
+            {isIPFSConfigured() && (
+              <div className="form-group">
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={useIPFS}
+                    onChange={(e) => setUseIPFS(e.target.checked)}
+                  />
+                  <span>📦 Store full credential data on IPFS via Pinata</span>
+                </label>
+                <small>Permanent decentralized storage - viewable at gateway.pinata.cloud</small>
+              </div>
+            )}
 
-            <div className="form-group">
-              <label>Expiry (Days from now, 0 for no expiry)</label>
-              <input
-                type="number"
-                value={expiryDays}
-                onChange={(e) => setExpiryDays(e.target.value)}
-                placeholder="0"
-                min="0"
-              />
-            </div>
+            {ipfsStatus && (
+              <div className="ipfs-status">
+                {ipfsStatus}
+              </div>
+            )}
+
+            {/* Show generated W3C VC preview */}
+            {generatedVC && (
+              <div className="vc-preview">
+                <h4>📄 W3C Verifiable Credential Preview:</h4>
+                <pre>{JSON.stringify(generatedVC, null, 2)}</pre>
+              </div>
+            )}
 
             <button 
               onClick={issueCredential} 
-              disabled={!contract || loading}
+              disabled={!contract || loading || !credentialData || !holderAddress}
               className="primary-btn"
             >
-              {loading ? 'Issuing...' : 'Issue Credential'}
+              {loading ? 'Issuing...' : '🚀 Issue Credential'}
             </button>
           </div>
         )}

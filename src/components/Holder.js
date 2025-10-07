@@ -1,5 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { ethers } from 'ethers';
+import { QRCodeSVG } from 'qrcode.react';
+import { parseBlockchainError } from '../utils/errorHandler';
+import { formatAddress, formatDate, getTimeUntilExpiry, copyToClipboard as copyText } from '../utils/helpers';
+import { retrieveCredentialFromIPFS, isIPFSConfigured } from '../utils/ipfsService';
+import { createDID } from '../utils/didResolver';
+import { createVerifiablePresentation } from '../utils/verifiableCredentials';
+
 
 function Holder({ contract, account }) {
   const [message, setMessage] = useState('');
@@ -13,12 +20,17 @@ function Holder({ contract, account }) {
   // Credentials
   const [myCredentials, setMyCredentials] = useState([]);
   const [selectedCredential, setSelectedCredential] = useState(null);
+  
+  // W3C & IPFS
+  const [viewingCredentialData, setViewingCredentialData] = useState(null);
+  const [loadingIPFS, setLoadingIPFS] = useState(false);
 
   useEffect(() => {
     if (contract && account) {
       checkDIDStatus();
       loadHolderCredentials();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contract, account]);
 
   const showMessage = (msg, isError = false) => {
@@ -98,14 +110,18 @@ function Holder({ contract, account }) {
       setPublicKey('');
       setDidDocument('');
     } catch (error) {
-      showMessage('Error: ' + (error.reason || error.message), true);
+      showMessage(parseBlockchainError(error), true);
     }
     setLoading(false);
   };
 
-  const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
-    showMessage('Copied to clipboard!');
+  const copyToClipboard = async (text) => {
+    const success = await copyText(text);
+    if (success) {
+      showMessage('✅ Copied to clipboard!');
+    } else {
+      showMessage('Failed to copy. Please copy manually.', true);
+    }
   };
 
   const exportCredential = (credential) => {
@@ -132,6 +148,88 @@ function Holder({ contract, account }) {
 
   const shareCredential = (credential) => {
     setSelectedCredential(credential);
+  };
+
+
+  const viewFullCredential = async (credential) => {
+    setLoadingIPFS(true);
+    try {
+      let ipfsCID = null;
+      
+      // Try to get IPFS CID from contract (v3)
+      try {
+        const credResult = await contract.getCredential(credential.hash);
+        console.log('Contract getCredential result:', credResult);
+        
+        // v3 contract returns array with ipfsCID at index 8
+        // Also accessible as credResult.ipfsCID or credResult[8]
+        if (credResult && credResult.length >= 9) {
+          ipfsCID = credResult[8]; // ipfsCID is the 9th return value (index 8)
+        } else if (credResult.ipfsCID) {
+          ipfsCID = credResult.ipfsCID;
+        }
+        
+        console.log('IPFS CID from contract:', ipfsCID);
+      } catch (error) {
+        console.log('Error getting ipfsCID from contract:', error);
+      }
+      
+      // Fallback: Check localStorage for CID (same browser that issued)
+      if (!ipfsCID || ipfsCID === '') {
+        const cidMapping = JSON.parse(localStorage.getItem('ipfs_credentials') || '{}');
+        ipfsCID = cidMapping[credential.hash];
+        console.log('IPFS CID from localStorage:', ipfsCID);
+      }
+      
+      // Retrieve from IPFS
+      if (ipfsCID && ipfsCID !== '') {
+        setMessage({ text: '📦 Retrieving from IPFS...', isError: false });
+        console.log('Fetching from IPFS:', ipfsCID);
+        
+        const fullData = await retrieveCredentialFromIPFS(ipfsCID);
+        console.log('Retrieved data:', fullData);
+        
+        setViewingCredentialData({
+          ...credential,
+          fullData: fullData,
+          ipfsCID: ipfsCID
+        });
+        
+        showMessage('✅ Retrieved from IPFS!');
+      } else {
+        console.error('No IPFS CID found for credential:', credential.hash);
+        showMessage('⚠️ This credential was not stored on IPFS.\n\nMake sure to enable the IPFS checkbox when issuing credentials.', true);
+      }
+    } catch (error) {
+      console.error('IPFS retrieval error:', error);
+      showMessage('Error: ' + error.message, true);
+    }
+    setLoadingIPFS(false);
+  };
+
+  const createPresentation = (credential) => {
+    try {
+      const holderDID = createDID(account, 'sepolia');
+      
+      // Create W3C Verifiable Presentation
+      const presentation = createVerifiablePresentation(
+        credential.fullData || credential,
+        holderDID
+      );
+      
+      // Download as JSON
+      const blob = new Blob([JSON.stringify(presentation, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `presentation-${credential.schemaName.replace(/\s+/g, '-')}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      
+      showMessage('✅ Verifiable Presentation created!');
+    } catch (error) {
+      showMessage('Error creating presentation: ' + error.message, true);
+    }
   };
 
   if (!account) {
@@ -241,6 +339,13 @@ function Holder({ contract, account }) {
                 🔄 Refresh
               </button>
             </div>
+            
+            {/* IPFS Info */}
+            {isIPFSConfigured() && (
+              <div className="ipfs-info-banner">
+                <p>💡 <strong>Tip:</strong> Click "📦 View IPFS" on any credential to see full details stored on decentralized storage</p>
+              </div>
+            )}
 
             {myCredentials.length === 0 ? (
               <div className="empty-state">
@@ -263,7 +368,13 @@ function Holder({ contract, account }) {
                     <div className="credential-details">
                       <div className="detail-row">
                         <label>Issued By:</label>
-                        <span className="address">{cred.issuer.substring(0, 10)}...{cred.issuer.substring(cred.issuer.length - 8)}</span>
+                        <span 
+                          className="address clickable" 
+                          onClick={() => copyToClipboard(cred.issuer)}
+                          title="Click to copy full address"
+                        >
+                          {formatAddress(cred.issuer)}
+                        </span>
                       </div>
                       <div className="detail-row">
                         <label>Issued:</label>
@@ -271,7 +382,12 @@ function Holder({ contract, account }) {
                       </div>
                       <div className="detail-row">
                         <label>Expires:</label>
-                        <span>{cred.expiresAt}</span>
+                        <span>
+                          {cred.expiresAt}
+                          {!cred.isExpired && !cred.isRevoked && cred.expiresAt !== 'Never' && (
+                            <small className="expiry-countdown"> ({getTimeUntilExpiry(cred.expiresAt)})</small>
+                          )}
+                        </span>
                       </div>
                     </div>
 
@@ -294,6 +410,21 @@ function Holder({ contract, account }) {
                       >
                         📋 Copy Hash
                       </button>
+                      <button 
+                        onClick={() => viewFullCredential(cred)}
+                        className="action-btn secondary"
+                        disabled={loadingIPFS}
+                        title="View full credential data from IPFS"
+                      >
+                        {loadingIPFS ? '⏳ Loading...' : '📦 View Full Data'}
+                      </button>
+                      <button 
+                        onClick={() => createPresentation(cred)}
+                        className="action-btn secondary"
+                        title="Create W3C Verifiable Presentation"
+                      >
+                        📄 Create VP
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -301,27 +432,126 @@ function Holder({ contract, account }) {
             )}
           </div>
 
+          {/* View Full Credential Modal */}
+          {viewingCredentialData && (
+            <div className="modal-overlay" onClick={() => setViewingCredentialData(null)}>
+              <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+                <div className="modal-header">
+                  <h2>📄 Full Credential Data</h2>
+                  <button onClick={() => setViewingCredentialData(null)} className="close-btn">×</button>
+                </div>
+                <div className="modal-body">
+                  <h3>W3C Verifiable Credential:</h3>
+                  <pre className="vc-display">
+                    {JSON.stringify(viewingCredentialData.fullData, null, 2)}
+                  </pre>
+                  <div className="ipfs-info">
+                    <p><strong>IPFS CID:</strong> {viewingCredentialData.ipfsCID}</p>
+                    <p>
+                      <a 
+                        href={`https://gateway.pinata.cloud/ipfs/${viewingCredentialData.ipfsCID}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        🔗 View on Pinata Gateway
+                      </a>
+                    </p>
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button onClick={() => setViewingCredentialData(null)} className="secondary-btn">
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {selectedCredential && (
             <div className="modal-overlay" onClick={() => setSelectedCredential(null)}>
               <div className="modal-content" onClick={(e) => e.stopPropagation()}>
                 <div className="modal-header">
-                  <h2>Share Credential</h2>
+                  <h2>📤 Share Credential</h2>
                   <button onClick={() => setSelectedCredential(null)} className="close-btn">×</button>
                 </div>
                 <div className="modal-body">
-                  <p>Share this credential hash with verifiers:</p>
-                  <div className="share-hash">
-                    <code>{selectedCredential.hash}</code>
-                    <button onClick={() => copyToClipboard(selectedCredential.hash)} className="copy-btn">
-                      📋 Copy
-                    </button>
+                  <p className="modal-intro">Share this credential with verifiers using any method below:</p>
+                  
+                  {/* QR Code Section */}
+                  <div className="qr-code-section">
+                    <h3>📱 Scan QR Code</h3>
+                    <div className="qr-code-container">
+                      <QRCodeSVG 
+                        value={`${window.location.origin}/verify?hash=${selectedCredential.hash}`}
+                        size={200}
+                        level="H"
+                        bgColor="#ffffff"
+                        fgColor="#000000"
+                        includeMargin={true}
+                      />
+                      <p className="qr-help">📲 Scan with mobile device to verify instantly</p>
+                    </div>
                   </div>
+
+                  {/* Shareable Link Section */}
+                  <div className="share-link-section">
+                    <h3>🔗 Shareable Link</h3>
+                    <div className="share-link">
+                      <input 
+                        readOnly 
+                        value={`${window.location.origin}/verify?hash=${selectedCredential.hash}`}
+                        className="share-input"
+                        onClick={(e) => e.target.select()}
+                      />
+                      <button 
+                        onClick={() => {
+                          copyToClipboard(`${window.location.origin}/verify?hash=${selectedCredential.hash}`);
+                          showMessage('Link copied to clipboard!');
+                        }}
+                        className="copy-btn"
+                      >
+                        🔗 Copy Link
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Credential Hash Section */}
+                  <div className="share-hash-section">
+                    <h3>🔐 Credential Hash</h3>
+                    <div className="share-hash">
+                      <code>{selectedCredential.hash}</code>
+                      <button onClick={() => {
+                        copyToClipboard(selectedCredential.hash);
+                        showMessage('Hash copied to clipboard!');
+                      }} className="copy-btn">
+                        📋 Copy Hash
+                      </button>
+                    </div>
+                  </div>
+                  
+                  {/* Credential Info */}
                   <div className="share-info">
-                    <h3>Verification Details</h3>
-                    <p><strong>Schema:</strong> {selectedCredential.schemaName}</p>
-                    <p><strong>Status:</strong> {selectedCredential.isValid ? 'Valid ✓' : 'Invalid ✗'}</p>
-                    <p><strong>Issued:</strong> {selectedCredential.issuedAt}</p>
-                    <p><strong>Expires:</strong> {selectedCredential.expiresAt}</p>
+                    <h3>ℹ️ Credential Details</h3>
+                    <div className="info-grid">
+                      <div className="info-item">
+                        <label>Type:</label>
+                        <span>{selectedCredential.schemaName}</span>
+                      </div>
+                      <div className="info-item">
+                        <label>Status:</label>
+                        <span className={selectedCredential.isValid ? 'status-valid' : 'status-invalid'}>
+                          {selectedCredential.isValid ? '✓ Valid' : '✗ Invalid'}
+                        </span>
+                      </div>
+                      <div className="info-item">
+                        <label>Issued:</label>
+                        <span>{selectedCredential.issuedAt}</span>
+                      </div>
+                      <div className="info-item">
+                        <label>Expires:</label>
+                        <span>{selectedCredential.expiresAt}</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div className="modal-footer">

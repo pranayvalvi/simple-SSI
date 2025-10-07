@@ -1336,3 +1336,605 @@ small {
     width: 100%;
   }
 }
+/* QR Code Styles */
+.qr-code-section {
+  margin: 20px 0;
+  padding: 20px;
+  background: rgba(97, 218, 251, 0.05);
+  border-radius: 15px;
+  border: 1px solid rgba(97, 218, 251, 0.2);
+}
+
+.qr-code-section h3 {
+  margin-bottom: 15px;
+  color: #61dafb;
+  font-size: 1.1rem;
+}
+
+.qr-code-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 15px;
+  margin: 10px 0;
+}
+
+.qr-code-container canvas {
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+}
+
+.qr-help {
+  margin-top: 15px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+
+.qr-error {
+  padding: 20px;
+  background: rgba(244, 67, 54, 0.2);
+  border: 1px solid rgba(244, 67, 54, 0.4);
+  border-radius: 8px;
+  color: #f44336;
+  text-align: center;
+  font-size: 14px;
+}
+
+
+/* Share Link Styles */
+.share-link-section,
+.share-hash-section {
+  margin: 20px 0;
+  padding: 15px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+}
+
+.share-link-section h3,
+.share-hash-section h3 {
+  margin-bottom: 10px;
+  color: #61dafb;
+  font-size: 1.1rem;
+}
+
+.share-link {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.share-input {
+  flex: 1;
+  min-width: 200px;
+  padding: 12px 15px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(97, 218, 251, 0.3);
+  border-radius: 8px;
+  color: white;
+  font-size: 0.9rem;
+  font-family: monospace;
+}
+
+.share-input:focus {
+  outline: none;
+  border-color: #61dafb;
+  box-shadow: 0 0 10px rgba(97, 218, 251, 0.3);
+}
+
+/* Modal Improvements */
+.modal-intro {
+  margin-bottom: 20px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 1rem;
+}
+
+.modal-body h3 {
+  margin-top: 20px;
+  margin-bottom: 10px;
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 15px;
+}
+
+.info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.info-item label {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.info-item span {
+  color: white;
+  font-size: 0.95rem;
+}
+
+.status-valid {
+  color: #4ade80 !important;
+  font-weight: 600;
+}
+
+.status-invalid {
+  color: #ef4444 !important;
+  font-weight: 600;
+}
+
+/* Verify Page Badges */
+.verify-badges {
+  display: flex;
+  gap: 15px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.badge {
+  padding: 10px 20px;
+  border-radius: 25px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge-free {
+  background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
+  color: #0f0f23;
+  box-shadow: 0 4px 15px rgba(74, 222, 128, 0.3);
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.badge-public {
+  background: rgba(97, 218, 251, 0.2);
+  border: 1px solid #61dafb;
+  color: #61dafb;
+}
+
+.badge-instant {
+  background: rgba(251, 191, 36, 0.2);
+  border: 1px solid #fbbf24;
+  color: #fbbf24;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 4px 15px rgba(74, 222, 128, 0.3);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 6px 20px rgba(74, 222, 128, 0.5);
+  }
+}
+
+/* Copy Button Improvements */
+.copy-btn {
+  padding: 10px 20px;
+  background: linear-gradient(135deg, #61dafb 0%, #4ade80 100%);
+  color: #0f0f23;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  white-space: nowrap;
+}
+
+.copy-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(97, 218, 251, 0.4);
+}
+
+.copy-btn:active {
+  transform: translateY(0);
+}
+
+/* Responsive improvements for new features */
+@media (max-width: 768px) {
+  .verify-badges {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .badge {
+    justify-content: center;
+  }
+
+  .info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .share-link {
+    flex-direction: column;
+  }
+
+  .share-input {
+    width: 100%;
+  }
+
+  .qr-code-container canvas {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+/* Update QR code styling for SVG */
+.qr-code-container svg {
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+}
+
+/* ============================================
+   NEW IMPROVEMENTS - Template & UX Enhancements
+   ============================================ */
+
+/* Mode Toggle */
+.mode-toggle {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 25px;
+  padding: 15px;
+  background: rgba(97, 218, 251, 0.05);
+  border-radius: 10px;
+  border: 1px solid rgba(97, 218, 251, 0.2);
+}
+
+.mode-toggle button {
+  flex: 1;
+  padding: 14px 20px;
+  border: 2px solid rgba(97, 218, 251, 0.3);
+  background: rgba(26, 26, 46, 0.5);
+  color: #fff;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.mode-toggle button:hover {
+  border-color: #61dafb;
+  background: rgba(97, 218, 251, 0.1);
+  transform: translateY(-2px);
+}
+
+.mode-toggle button.active {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-color: #61dafb;
+  transform: scale(1.02);
+  box-shadow: 0 5px 20px rgba(97, 218, 251, 0.3);
+}
+
+/* Template Info Box */
+.template-info-box {
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+  border: 1px solid rgba(97, 218, 251, 0.3);
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 25px;
+}
+
+.template-info-box h4 {
+  color: #61dafb;
+  margin: 0 0 10px 0;
+  font-size: 18px;
+}
+
+.template-info-box p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14px;
+}
+
+/* Clickable Addresses */
+.address.clickable {
+  cursor: pointer;
+  transition: all 0.2s ease;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.address.clickable:hover {
+  background: rgba(97, 218, 251, 0.2);
+  color: #61dafb;
+}
+
+/* Expiry Countdown */
+.expiry-countdown {
+  color: #4CAF50;
+  font-weight: 500;
+  margin-left: 8px;
+  font-size: 0.9em;
+}
+
+/* Improved Button States */
+.primary-btn:disabled,
+.secondary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.primary-btn:not(:disabled):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(97, 218, 251, 0.4);
+}
+
+/* IPFS Features */
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 10px;
+  background: rgba(97, 218, 251, 0.05);
+  border-radius: 8px;
+  transition: all 0.3s;
+}
+
+.checkbox-label:hover {
+  background: rgba(97, 218, 251, 0.1);
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+}
+
+.ipfs-status {
+  padding: 12px;
+  background: rgba(97, 218, 251, 0.1);
+  border-left: 3px solid #61dafb;
+  border-radius: 6px;
+  margin: 10px 0;
+  font-size: 14px;
+}
+
+/* W3C VC Preview */
+.vc-preview {
+  margin: 20px 0;
+  padding: 15px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(97, 218, 251, 0.3);
+  border-radius: 8px;
+}
+
+.vc-preview h4 {
+  color: #61dafb;
+  margin: 0 0 10px 0;
+  font-size: 16px;
+}
+
+.vc-preview pre {
+  background: rgba(0, 0, 0, 0.5);
+  padding: 15px;
+  border-radius: 6px;
+  overflow-x: auto;
+  color: #4ade80;
+  font-size: 12px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+/* W3C Credential Display */
+.w3c-credential-section {
+  margin-top: 20px;
+  padding: 15px;
+  background: rgba(102, 126, 234, 0.1);
+  border: 1px solid rgba(97, 218, 251, 0.3);
+  border-radius: 8px;
+}
+
+.w3c-credential-section h4 {
+  color: #61dafb;
+  margin: 0 0 10px 0;
+}
+
+.vc-display {
+  background: rgba(0, 0, 0, 0.5);
+  padding: 15px;
+  border-radius: 6px;
+  color: #4ade80;
+  font-size: 12px;
+  max-height: 400px;
+  overflow: auto;
+}
+
+.w3c-validation {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.w3c-validation.valid {
+  background: rgba(74, 222, 128, 0.2);
+  color: #4ade80;
+  border: 1px solid #4ade80;
+}
+
+.w3c-validation.invalid {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+  border: 1px solid #ef4444;
+}
+
+.w3c-validation ul {
+  margin: 5px 0 0 20px;
+  padding: 0;
+}
+
+.ipfs-link {
+  color: #61dafb;
+  text-decoration: none;
+  padding: 6px 12px;
+  background: rgba(97, 218, 251, 0.1);
+  border-radius: 6px;
+  transition: all 0.3s;
+  display: inline-block;
+}
+
+.ipfs-link:hover {
+  background: rgba(97, 218, 251, 0.2);
+  transform: translateY(-2px);
+}
+
+.did {
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+  color: #a78bfa;
+  word-break: break-all;
+}
+
+.ipfs-info {
+  margin-top: 15px;
+  padding: 12px;
+  background: rgba(97, 218, 251, 0.1);
+  border-radius: 6px;
+}
+
+.ipfs-info p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.ipfs-info a {
+  color: #61dafb;
+  text-decoration: none;
+}
+
+.ipfs-info a:hover {
+  text-decoration: underline;
+}
+
+/* IPFS Info Banner */
+.ipfs-info-banner {
+  background: rgba(97, 218, 251, 0.1);
+  border-left: 3px solid #61dafb;
+  padding: 12px;
+  margin: 10px 0 20px 0;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+/* User Credentials Card Styles */
+.user-credentials-section {
+  margin-top: 20px;
+  padding: 20px;
+  background: rgba(97, 218, 251, 0.05);
+  border-radius: 12px;
+  border: 1px solid rgba(97, 218, 251, 0.2);
+}
+
+.user-credentials-section h4 {
+  color: #61dafb;
+  margin-bottom: 15px;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.credentials-card {
+  background: rgba(26, 26, 46, 0.8);
+  border-radius: 10px;
+  padding: 20px;
+  border: 1px solid rgba(97, 218, 251, 0.3);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+.credentials-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid rgba(97, 218, 251, 0.2);
+}
+
+.credential-icon {
+  font-size: 24px;
+  background: rgba(97, 218, 251, 0.2);
+  padding: 8px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.credentials-header h5 {
+  color: #61dafb;
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.credentials-content {
+  display: grid;
+  gap: 15px;
+}
+
+.credential-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 8px;
+  border-left: 3px solid #61dafb;
+}
+
+.field-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 500;
+}
+
+.field-value {
+  font-size: 16px;
+  color: #ffffff;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+/* Responsive adjustments for credentials card */
+@media (max-width: 768px) {
+  .credentials-card {
+    padding: 15px;
+  }
+  
+  .credential-field {
+    padding: 10px;
+  }
+  
+  .field-value {
+    font-size: 14px;
+  }
+  
+  .credentials-header h5 {
+    font-size: 14px;
+  }
+  
+  .credential-icon {
+    font-size: 20px;
+    padding: 6px;
+  }
+}
