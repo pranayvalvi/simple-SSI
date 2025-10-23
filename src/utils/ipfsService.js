@@ -89,13 +89,16 @@ async function decryptData(encryptedData, privateKey) {
 export async function storeCredentialOnIPFS(credentialData, holderPublicKey = null) {
   try {
     console.log('📦 Starting Pinata IPFS upload...');
+    console.log('🌍 Environment check:');
+    console.log('  - Pinata API Key:', !!process.env.REACT_APP_PINATA_API_KEY);
+    console.log('  - Pinata Secret:', !!process.env.REACT_APP_PINATA_API_SECRET);
     
     // Optionally encrypt before storing
     const dataToStore = holderPublicKey 
       ? await encryptData(credentialData, holderPublicKey)
       : credentialData;
     
-    console.log('Data to store:', dataToStore);
+    console.log('📊 Data to store:', dataToStore);
     
     // Upload to Pinata
     const cid = await uploadToPinata(dataToStore);
@@ -107,7 +110,12 @@ export async function storeCredentialOnIPFS(credentialData, holderPublicKey = nu
     return cid;
   } catch (error) {
     console.error('❌ Pinata upload error:', error);
-    console.error('Error details:', error.message);
+    console.error('📊 Error details:', {
+      message: error.message,
+      stack: error.stack,
+      hasPinataKey: !!process.env.REACT_APP_PINATA_API_KEY,
+      hasPinataSecret: !!process.env.REACT_APP_PINATA_API_SECRET
+    });
     throw new Error('Failed to store on Pinata: ' + error.message);
   }
 }
@@ -120,29 +128,82 @@ export async function storeCredentialOnIPFS(credentialData, holderPublicKey = nu
  */
 export async function retrieveCredentialFromIPFS(cid, privateKey = null) {
   try {
-    // Try Pinata gateway first (faster)
-    let response = await fetch(PINATA_GATEWAY + cid);
+    console.log('🔍 Retrieving from IPFS with CID:', cid);
+    console.log('🌍 Environment check:');
+    console.log('  - Pinata API Key:', !!process.env.REACT_APP_PINATA_API_KEY);
+    console.log('  - Pinata Secret:', !!process.env.REACT_APP_PINATA_API_SECRET);
     
-    // Fallback to public gateway if Pinata fails
-    if (!response.ok) {
-      console.log('Pinata gateway failed, trying public gateway...');
-      response = await fetch(`https://ipfs.io/ipfs/${cid}`);
+    // Try multiple IPFS gateways in order of preference
+    const gateways = [
+      `https://ipfs.io/ipfs/${cid}`,           // Public IPFS gateway
+      `https://cloudflare-ipfs.com/ipfs/${cid}`, // Cloudflare gateway
+      `https://gateway.pinata.cloud/ipfs/${cid}`, // Pinata gateway (may have CORS issues)
+      `https://dweb.link/ipfs/${cid}`,         // Protocol Labs gateway
+      `https://ipfs.fleek.co/ipfs/${cid}`       // Fleek gateway
+    ];
+    
+    let lastError = null;
+    
+    for (let i = 0; i < gateways.length; i++) {
+      const gateway = gateways[i];
+      console.log(`📦 Trying gateway ${i + 1}/${gateways.length}: ${gateway}`);
+      
+      try {
+        const response = await fetch(gateway, {
+          method: 'GET',
+          headers: {
+            'Accept': 'application/json',
+          },
+          // Add timeout
+          signal: AbortSignal.timeout(10000) // 10 second timeout
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          console.log(`✅ Successfully retrieved data from gateway ${i + 1}:`, data);
+          
+          // Decrypt if encrypted
+          if (data.encrypted && privateKey) {
+            return await decryptData(data, privateKey);
+          }
+          
+          return data;
+        } else {
+          console.log(`❌ Gateway ${i + 1} failed with status:`, response.status);
+          lastError = new Error(`Gateway ${i + 1} failed with status ${response.status}`);
+        }
+      } catch (error) {
+        console.log(`❌ Gateway ${i + 1} error:`, error.message);
+        lastError = error;
+        
+        // If it's a CORS error, try next gateway immediately
+        if (error.message.includes('CORS') || error.message.includes('blocked')) {
+          console.log('🔄 CORS error detected, trying next gateway...');
+          continue;
+        }
+        
+        // If it's a timeout, try next gateway
+        if (error.name === 'TimeoutError') {
+          console.log('🔄 Timeout error detected, trying next gateway...');
+          continue;
+        }
+      }
     }
     
-    if (!response.ok) {
-      throw new Error('Failed to fetch from IPFS');
-    }
+    // All gateways failed
+    console.error('❌ All IPFS gateways failed');
+    console.error('📊 Last error:', lastError);
+    throw new Error(`Failed to retrieve from all IPFS gateways. Last error: ${lastError?.message || 'Unknown error'}`);
     
-    const data = await response.json();
-    
-    // Decrypt if encrypted
-    if (data.encrypted && privateKey) {
-      return await decryptData(data, privateKey);
-    }
-    
-    return data;
   } catch (error) {
-    console.error('IPFS retrieval error:', error);
+    console.error('❌ IPFS retrieval error:', error);
+    console.error('📊 Error details:', {
+      message: error.message,
+      stack: error.stack,
+      cid: cid,
+      hasPinataKey: !!process.env.REACT_APP_PINATA_API_KEY,
+      hasPinataSecret: !!process.env.REACT_APP_PINATA_API_SECRET
+    });
     throw new Error('Failed to retrieve credential from IPFS: ' + error.message);
   }
 }

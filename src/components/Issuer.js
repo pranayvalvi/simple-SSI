@@ -1,20 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { ethers } from 'ethers';
+import { useNavigate } from 'react-router-dom';
 import TemplateBuilder from './TemplateBuilder';
 import { parseBlockchainError, validateInput } from '../utils/errorHandler';
 import { storeCredentialOnIPFS, isIPFSConfigured } from '../utils/ipfsService';
 import { createCredentialFromTemplate, getCredentialHash } from '../utils/verifiableCredentials';
 import { createDID } from '../utils/didResolver';
+import { getRegistrationProfile } from '../utils/registrationService';
 
 function Issuer({ contract, account }) {
-  const [activeTab, setActiveTab] = useState('register');
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState('schema');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   
-  // DID Registration
-  const [publicKey, setPublicKey] = useState('');
-  const [didDocument, setDidDocument] = useState('');
+  // Registration status
   const [isDIDRegistered, setIsDIDRegistered] = useState(false);
+  const [hasProfile, setHasProfile] = useState(false);
+  const [profileData, setProfileData] = useState(null);
   
   // Schema Registration
   const [schemaName, setSchemaName] = useState('');
@@ -41,7 +44,7 @@ function Issuer({ contract, account }) {
 
   useEffect(() => {
     if (contract && account) {
-      checkDIDStatus();
+      checkRegistrationStatus();
       loadIssuerData();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,15 +55,27 @@ function Issuer({ contract, account }) {
     setTimeout(() => setMessage(''), 5000);
   };
 
-  const checkDIDStatus = async () => {
+  const checkRegistrationStatus = async () => {
     try {
       const did = await contract.getDID(account);
       setIsDIDRegistered(did.exists);
+      
       if (did.exists && did.role !== 1) { // Role 1 = ISSUER
         showMessage('Warning: Your DID is not registered as an Issuer. Please update your role.', true);
+        return;
+      }
+      
+      // Check if user has completed registration profile
+      const profile = await getRegistrationProfile(account);
+      setHasProfile(!!profile);
+      setProfileData(profile);
+      
+      // If DID exists but no profile, they need to complete registration
+      if (did.exists && !profile) {
+        showMessage('Please complete your registration profile to access all features.', true);
       }
     } catch (error) {
-      console.error('Error checking DID:', error);
+      console.error('Error checking registration status:', error);
     }
   };
 
@@ -91,39 +106,16 @@ function Issuer({ contract, account }) {
     }
   };
 
-  const registerDID = async () => {
-    if (!contract || !publicKey) {
-      showMessage('Please fill in all required fields', true);
-      return;
-    }
-    
-    setLoading(true);
-    try {
-      const didDoc = didDocument || JSON.stringify({
-        "@context": "https://www.w3.org/ns/did/v1",
-        "id": `did:eth:${account}`,
-        "publicKey": publicKey,
-        "authentication": [publicKey]
-      });
-      
-      setMessage({ text: 'Registering DID as Issuer...', isError: false });
-      const tx = await contract.registerDID(publicKey, didDoc, 1); // Role 1 = ISSUER
-      await tx.wait();
-      
-      showMessage('✅ DID registered successfully as Issuer!');
-      setIsDIDRegistered(true);
-      setPublicKey('');
-      setDidDocument('');
-      setActiveTab('schema');
-    } catch (error) {
-      showMessage(parseBlockchainError(error), true);
-    }
-    setLoading(false);
-  };
 
   const registerSchema = async () => {
     if (!contract || !schemaName || !schemaDescription) {
       showMessage('Please fill in all required fields', true);
+      return;
+    }
+    
+    // Additional security check: Ensure user is registered as Issuer
+    if (!isDIDRegistered) {
+      showMessage('You must be registered as an Issuer to create schemas', true);
       return;
     }
     
@@ -148,6 +140,12 @@ function Issuer({ contract, account }) {
   const issueCredential = async () => {
     if (!contract || !holderAddress || !selectedSchema || !credentialData) {
       showMessage('Please fill in all required fields', true);
+      return;
+    }
+    
+    // Additional security check: Ensure user is registered as Issuer
+    if (!isDIDRegistered) {
+      showMessage('You must be registered as an Issuer to issue credentials', true);
       return;
     }
     
@@ -267,6 +265,12 @@ function Issuer({ contract, account }) {
       return;
     }
     
+    // Additional security check: Ensure user is registered as Issuer
+    if (!isDIDRegistered) {
+      showMessage('You must be registered as an Issuer to revoke credentials', true);
+      return;
+    }
+    
     setLoading(true);
     try {
       setMessage({ text: 'Revoking credential...', isError: false });
@@ -310,79 +314,68 @@ function Issuer({ contract, account }) {
         </div>
       )}
 
-      <div className="issuer-tabs">
-        <button 
-          className={activeTab === 'register' ? 'tab active' : 'tab'}
-          onClick={() => setActiveTab('register')}
-          disabled={isDIDRegistered}
-        >
-          1. Register DID
-        </button>
-        <button 
-          className={activeTab === 'schema' ? 'tab active' : 'tab'}
-          onClick={() => setActiveTab('schema')}
-          disabled={!isDIDRegistered}
-        >
-          2. Create Schemas
-        </button>
-        <button 
-          className={activeTab === 'issue' ? 'tab active' : 'tab'}
-          onClick={() => setActiveTab('issue')}
-          disabled={!isDIDRegistered}
-        >
-          3. Issue Credentials
-        </button>
-        <button 
-          className={activeTab === 'manage' ? 'tab active' : 'tab'}
-          onClick={() => setActiveTab('manage')}
-          disabled={!isDIDRegistered}
-        >
-          4. Manage Issued
-        </button>
-      </div>
+      {!isDIDRegistered ? (
+        <div className="registration-prompt">
+          <div className="prompt-card">
+            <h2>🚀 Complete Your Registration</h2>
+            <p>To start issuing verifiable credentials, you need to complete your organization registration.</p>
+            <div className="prompt-actions">
+              <button 
+                onClick={() => navigate('/register/issuer')}
+                className="primary-btn"
+              >
+                Start Registration
+              </button>
+              <button 
+                onClick={() => navigate('/profile')}
+                className="secondary-btn"
+              >
+                View Profile
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="issuer-tabs">
+          <button 
+            className={activeTab === 'schema' ? 'tab active' : 'tab'}
+            onClick={() => setActiveTab('schema')}
+          >
+            1. Create Schemas
+          </button>
+          <button 
+            className={activeTab === 'issue' ? 'tab active' : 'tab'}
+            onClick={() => setActiveTab('issue')}
+          >
+            2. Issue Credentials
+          </button>
+          <button 
+            className={activeTab === 'manage' ? 'tab active' : 'tab'}
+            onClick={() => setActiveTab('manage')}
+          >
+            3. Manage Issued
+          </button>
+        </div>
+      )}
 
       <div className="issuer-content">
-        {activeTab === 'register' && (
-          <div className="tab-content">
-            <h2>Register as Issuer</h2>
-            <p>Create your Issuer DID to start issuing verifiable credentials</p>
-            
-            <div className="form-group">
-              <label>Public Key *</label>
-              <input
-                type="text"
-                value={publicKey}
-                onChange={(e) => setPublicKey(e.target.value)}
-                placeholder="Your public key or identifier"
-                disabled={isDIDRegistered}
-              />
-            </div>
-
-            <div className="form-group">
-              <label>DID Document (Optional - Auto-generated if empty)</label>
-              <textarea
-                value={didDocument}
-                onChange={(e) => setDidDocument(e.target.value)}
-                placeholder='{"@context": "https://www.w3.org/ns/did/v1", ...}'
-                rows="6"
-                disabled={isDIDRegistered}
-              />
-            </div>
-
-            <button 
-              onClick={registerDID} 
-              disabled={!contract || loading || isDIDRegistered}
-              className="primary-btn"
-            >
-              {loading ? 'Registering...' : isDIDRegistered ? 'Already Registered' : 'Register as Issuer'}
-            </button>
-          </div>
-        )}
-
         {activeTab === 'schema' && (
           <div className="tab-content">
             <h2>Create Credential Schema</h2>
             <p>Define the type of credentials you will issue</p>
+            
+            {!isDIDRegistered && (
+              <div className="security-warning">
+                <h3>🔒 Issuer Registration Required</h3>
+                <p>You must complete your Issuer registration before creating schemas.</p>
+                <button 
+                  onClick={() => navigate('/register/issuer')}
+                  className="primary-btn"
+                >
+                  Complete Registration
+                </button>
+              </div>
+            )}
             
             <div className="form-group">
               <label>Schema Name *</label>
@@ -431,6 +424,19 @@ function Issuer({ contract, account }) {
           <div className="tab-content">
             <h2>Issue Verifiable Credential</h2>
             <p>Issue a credential to a holder's DID address</p>
+            
+            {!isDIDRegistered && (
+              <div className="security-warning">
+                <h3>🔒 Issuer Registration Required</h3>
+                <p>You must complete your Issuer registration before issuing credentials.</p>
+                <button 
+                  onClick={() => navigate('/register/issuer')}
+                  className="primary-btn"
+                >
+                  Complete Registration
+                </button>
+              </div>
+            )}
             
             {/* Mode Toggle */}
             <div className="mode-toggle">

@@ -12,6 +12,14 @@ import Verify from './components/Verify';
 import About from './components/About';
 import ContractInfo from './components/ContractInfo';
 
+// Registration Components
+import IssuerRegistration from './components/registration/IssuerRegistration';
+import HolderRegistration from './components/registration/HolderRegistration';
+
+// Profile Components
+import IssuerProfile from './components/profile/IssuerProfile';
+import HolderProfile from './components/profile/HolderProfile';
+
 // Contract ABI
 import { contractABI } from './contractABI';
 
@@ -162,6 +170,38 @@ function App() {
                 contract={contract}
                 account={account}
               />
+            } />
+            <Route path="/register/issuer" element={
+              <IssuerRegistration 
+                contract={contract}
+                account={account}
+              />
+            } />
+            <Route path="/register/holder" element={
+              <HolderRegistration 
+                contract={contract}
+                account={account}
+              />
+            } />
+            <Route path="/profile" element={
+              userRole === Role.ISSUER ? (
+                <IssuerProfile 
+                  contract={contract}
+                  account={account}
+                />
+              ) : userRole === Role.HOLDER ? (
+                <HolderProfile 
+                  contract={contract}
+                  account={account}
+                />
+              ) : (
+                <div className="profile-empty">
+                  <div className="empty-state">
+                    <h2>🔐 Profile</h2>
+                    <p>Please register as an Issuer or Holder to view your profile</p>
+                  </div>
+                </div>
+              )
             } />
             <Route path="/about" element={<About />} />
           </Routes>

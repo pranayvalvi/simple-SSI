@@ -24,6 +24,9 @@ function Navbar({ account, connectWallet, userRole, isDIDRegistered, getRoleName
           <Link to="/verify" className={location.pathname === '/verify' ? 'nav-link active' : 'nav-link'}>
             🔍 Verify
           </Link>
+          <Link to="/profile" className={location.pathname === '/profile' ? 'nav-link active' : 'nav-link'}>
+            👤 Profile
+          </Link>
           <Link to="/about" className={location.pathname === '/about' ? 'nav-link active' : 'nav-link'}>
             About
           </Link>

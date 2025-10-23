@@ -1,21 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { ethers } from 'ethers';
+import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { parseBlockchainError } from '../utils/errorHandler';
 import { formatAddress, formatDate, getTimeUntilExpiry, copyToClipboard as copyText } from '../utils/helpers';
 import { retrieveCredentialFromIPFS, isIPFSConfigured } from '../utils/ipfsService';
 import { createDID } from '../utils/didResolver';
 import { createVerifiablePresentation } from '../utils/verifiableCredentials';
+import { getRegistrationProfile } from '../utils/registrationService';
 
 
 function Holder({ contract, account }) {
+  const navigate = useNavigate();
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   
-  // DID Registration
-  const [publicKey, setPublicKey] = useState('');
-  const [didDocument, setDidDocument] = useState('');
+  // Registration status
   const [isDIDRegistered, setIsDIDRegistered] = useState(false);
+  const [hasProfile, setHasProfile] = useState(false);
+  const [profileData, setProfileData] = useState(null);
   
   // Credentials
   const [myCredentials, setMyCredentials] = useState([]);
@@ -27,7 +30,7 @@ function Holder({ contract, account }) {
 
   useEffect(() => {
     if (contract && account) {
-      checkDIDStatus();
+      checkRegistrationStatus();
       loadHolderCredentials();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -38,15 +41,27 @@ function Holder({ contract, account }) {
     setTimeout(() => setMessage(''), 5000);
   };
 
-  const checkDIDStatus = async () => {
+  const checkRegistrationStatus = async () => {
     try {
       const did = await contract.getDID(account);
       setIsDIDRegistered(did.exists);
+      
       if (did.exists && did.role !== 2) { // Role 2 = HOLDER
         showMessage('Warning: Your DID is not registered as a Holder. Please update your role.', true);
+        return;
+      }
+      
+      // Check if user has completed registration profile
+      const profile = await getRegistrationProfile(account);
+      setHasProfile(!!profile);
+      setProfileData(profile);
+      
+      // If DID exists but no profile, they need to complete registration
+      if (did.exists && !profile) {
+        showMessage('Please complete your registration profile to access all features.', true);
       }
     } catch (error) {
-      console.error('Error checking DID:', error);
+      console.error('Error checking registration status:', error);
     }
   };
 
@@ -86,34 +101,6 @@ function Holder({ contract, account }) {
     }
   };
 
-  const registerDID = async () => {
-    if (!contract || !publicKey) {
-      showMessage('Please fill in all required fields', true);
-      return;
-    }
-    
-    setLoading(true);
-    try {
-      const didDoc = didDocument || JSON.stringify({
-        "@context": "https://www.w3.org/ns/did/v1",
-        "id": `did:eth:${account}`,
-        "publicKey": publicKey,
-        "authentication": [publicKey]
-      });
-      
-      setMessage({ text: 'Registering DID as Holder...', isError: false });
-      const tx = await contract.registerDID(publicKey, didDoc, 2); // Role 2 = HOLDER
-      await tx.wait();
-      
-      showMessage('✅ DID registered successfully as Holder!');
-      setIsDIDRegistered(true);
-      setPublicKey('');
-      setDidDocument('');
-    } catch (error) {
-      showMessage(parseBlockchainError(error), true);
-    }
-    setLoading(false);
-  };
 
   const copyToClipboard = async (text) => {
     const success = await copyText(text);
@@ -262,38 +249,24 @@ function Holder({ contract, account }) {
       )}
 
       {!isDIDRegistered ? (
-        <div className="holder-content">
-          <div className="registration-section">
-            <h2>Register as Holder</h2>
-            <p>Create your Holder DID to receive and manage credentials</p>
-            
-            <div className="form-group">
-              <label>Public Key *</label>
-              <input
-                type="text"
-                value={publicKey}
-                onChange={(e) => setPublicKey(e.target.value)}
-                placeholder="Your public key or identifier"
-              />
+        <div className="registration-prompt">
+          <div className="prompt-card">
+            <h2>🚀 Complete Your Registration</h2>
+            <p>To receive and manage verifiable credentials, you need to complete your personal registration.</p>
+            <div className="prompt-actions">
+              <button 
+                onClick={() => navigate('/register/holder')}
+                className="primary-btn"
+              >
+                Start Registration
+              </button>
+              <button 
+                onClick={() => navigate('/profile')}
+                className="secondary-btn"
+              >
+                View Profile
+              </button>
             </div>
-
-            <div className="form-group">
-              <label>DID Document (Optional - Auto-generated if empty)</label>
-              <textarea
-                value={didDocument}
-                onChange={(e) => setDidDocument(e.target.value)}
-                placeholder='{"@context": "https://www.w3.org/ns/did/v1", ...}'
-                rows="6"
-              />
-            </div>
-
-            <button 
-              onClick={registerDID} 
-              disabled={!contract || loading}
-              className="primary-btn"
-            >
-              {loading ? 'Registering...' : 'Register as Holder'}
-            </button>
           </div>
         </div>
       ) : (
