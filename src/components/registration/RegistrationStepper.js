@@ -1,7 +1,7 @@
 import React from 'react';
 
 /**
- * RegistrationStepper Component
+ * RegistrationStepper Component (Horizontal Version)
  * Reusable stepper UI for multi-step registration flows
  */
 function RegistrationStepper({ 
@@ -16,7 +16,7 @@ function RegistrationStepper({
   const isStepClickable = (stepIndex) => stepIndex <= currentStep || isStepCompleted(stepIndex);
 
   return (
-    <div className={`registration-stepper ${className}`}>
+    <div className={`registration-stepper horizontal ${className}`}>
       <div className="stepper-container">
         {steps.map((step, index) => (
           <div key={index} className="stepper-step">
@@ -43,15 +43,9 @@ function RegistrationStepper({
               }`}>
                 {step.title}
               </h3>
-              <p className={`step-description ${
-                isStepActive(index) ? 'active' : 
-                isStepCompleted(index) ? 'completed' : 
-                'inactive'
-              }`}>
-                {step.description}
-              </p>
             </div>
             
+            {/* Connector line */}
             {index < steps.length - 1 && (
               <div className={`step-connector ${
                 isStepCompleted(index) ? 'completed' : 'inactive'
@@ -60,26 +54,31 @@ function RegistrationStepper({
           </div>
         ))}
       </div>
-      
+
       <style jsx>{`
-        .registration-stepper {
-          background: var(--card-background);
+        .registration-stepper.horizontal {
+          background: var(--card-background, #1e1e1e);
           padding: 30px;
           border-radius: 15px;
-          margin: 20px 0;
           box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+          position: relative;
+          overflow: hidden;
         }
 
         .stepper-container {
           display: flex;
-          flex-direction: column;
-          gap: 20px;
+          justify-content: space-between;
+          align-items: center;
+          position: relative;
         }
 
         .stepper-step {
           display: flex;
+          flex-direction: column;
           align-items: center;
           position: relative;
+          flex: 1;
+          text-align: center;
         }
 
         .step-circle {
@@ -92,8 +91,7 @@ function RegistrationStepper({
           font-weight: bold;
           font-size: 18px;
           transition: all 0.3s ease;
-          flex-shrink: 0;
-          margin-right: 20px;
+          z-index: 2;
         }
 
         .step-circle.completed {
@@ -110,7 +108,7 @@ function RegistrationStepper({
         }
 
         .step-circle.inactive {
-          background: rgba(255, 255, 255, 0.1);
+          background: rgba(19, 76, 235, 0.1);
           color: rgba(255, 255, 255, 0.5);
           border: 2px solid rgba(255, 255, 255, 0.2);
         }
@@ -120,7 +118,7 @@ function RegistrationStepper({
         }
 
         .step-circle.clickable:hover {
-          transform: scale(1.05);
+          transform: scale(1.1);
         }
 
         .step-icon {
@@ -132,12 +130,12 @@ function RegistrationStepper({
         }
 
         .step-content {
-          flex: 1;
+          margin-top: 10px;
         }
 
         .step-title {
-          margin: 0 0 5px 0;
-          font-size: 18px;
+          margin: 0;
+          font-size: 16px;
           font-weight: 600;
           transition: color 0.3s ease;
         }
@@ -154,32 +152,14 @@ function RegistrationStepper({
           color: rgba(255, 255, 255, 0.6);
         }
 
-        .step-description {
-          margin: 0;
-          font-size: 14px;
-          line-height: 1.4;
-          transition: color 0.3s ease;
-        }
-
-        .step-description.active {
-          color: rgba(255, 255, 255, 0.9);
-        }
-
-        .step-description.completed {
-          color: rgba(255, 255, 255, 0.7);
-        }
-
-        .step-description.inactive {
-          color: rgba(255, 255, 255, 0.5);
-        }
-
         .step-connector {
           position: absolute;
-          left: 25px;
-          top: 50px;
-          width: 2px;
-          height: 20px;
-          transition: background-color 0.3s ease;
+          top: 25px;
+          left: calc(50% + 25px);
+          right: calc(-50% + 25px);
+          height: 4px;
+          z-index: 1;
+          transition: background 0.3s ease;
         }
 
         .step-connector.completed {
@@ -190,88 +170,36 @@ function RegistrationStepper({
           background: rgba(255, 255, 255, 0.2);
         }
 
-        @keyframes pulse {
-          0% {
-            box-shadow: 0 0 20px rgba(97, 218, 251, 0.4);
-          }
-          50% {
-            box-shadow: 0 0 30px rgba(97, 218, 251, 0.6);
-          }
-          100% {
-            box-shadow: 0 0 20px rgba(97, 218, 251, 0.4);
-          }
+        .stepper-step:last-child .step-connector {
+          display: none;
         }
 
-        /* Mobile responsive */
+        @keyframes pulse {
+          0% { box-shadow: 0 0 20px rgba(97, 218, 251, 0.4); }
+          50% { box-shadow: 0 0 30px rgba(97, 218, 251, 0.6); }
+          100% { box-shadow: 0 0 20px rgba(97, 218, 251, 0.4); }
+        }
+
+        /* Mobile Responsive */
         @media (max-width: 768px) {
-          .registration-stepper {
-            padding: 20px;
-            margin: 10px 0;
+          .registration-stepper.horizontal {
+            padding: 15px;
           }
 
           .step-circle {
             width: 40px;
             height: 40px;
             font-size: 16px;
-            margin-right: 15px;
           }
 
           .step-title {
-            font-size: 16px;
-          }
-
-          .step-description {
             font-size: 13px;
           }
 
           .step-connector {
-            left: 20px;
-            top: 40px;
+            height: 3px;
+            top: 20px;
           }
-        }
-
-        /* Progress bar variant */
-        .registration-stepper.progress-bar {
-          padding: 20px;
-        }
-
-        .registration-stepper.progress-bar .stepper-container {
-          flex-direction: row;
-          justify-content: space-between;
-          align-items: center;
-        }
-
-        .registration-stepper.progress-bar .stepper-step {
-          flex-direction: column;
-          text-align: center;
-          flex: 1;
-        }
-
-        .registration-stepper.progress-bar .step-circle {
-          margin: 0 0 10px 0;
-        }
-
-        .registration-stepper.progress-bar .step-content {
-          flex: none;
-        }
-
-        .registration-stepper.progress-bar .step-title {
-          font-size: 14px;
-          margin-bottom: 5px;
-        }
-
-        .registration-stepper.progress-bar .step-description {
-          font-size: 12px;
-        }
-
-        .registration-stepper.progress-bar .step-connector {
-          position: absolute;
-          top: 25px;
-          left: 50%;
-          right: -50%;
-          width: auto;
-          height: 2px;
-          transform: translateX(-50%);
         }
       `}</style>
     </div>
